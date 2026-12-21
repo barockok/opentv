@@ -88,10 +88,15 @@ export function selfHosted(env: Env): boolean {
   return env.OPENTV_SELF_HOSTED?.trim() === '1';
 }
 
-const SELF_HOSTED_PROVIDERS = new Set(['local-minimax-h3', 'openai-compatible']);
+const SELF_HOSTED_PROVIDERS = ['local-minimax-h3', 'openai-compatible'];
 
+/** Providers a self-hosted server offers: OPENTV_PROVIDERS (comma-separated ids, e.g. "local-minimax-h3,opendesign-account"),
+ * else only the host-configured ones. Paid accounts are offered only when the host names them. */
 export function selfHostedProviders<T extends { id: string }>(list: T[], env: Env): T[] {
-  return selfHosted(env) ? list.filter(p => SELF_HOSTED_PROVIDERS.has(p.id)) : list;
+  if (!selfHosted(env)) return list;
+  const named = env.OPENTV_PROVIDERS?.split(',').map(id => id.trim()).filter(Boolean);
+  const allowed = new Set(named?.length ? named : SELF_HOSTED_PROVIDERS);
+  return list.filter(p => allowed.has(p.id));
 }
 
 /** Default canvas names: upstream names them in Chinese; a self-hosted server uses English. */

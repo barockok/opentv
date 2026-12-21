@@ -89,3 +89,10 @@ test('canvasLabel is English when self-hosted, upstream Chinese otherwise', asyn
   assert.equal(canvasLabel(1, {}), '画布 1');
   assert.equal(canvasLabel(2, { OPENTV_SELF_HOSTED: '1' }), 'Canvas 2');
 });
+
+test('OPENTV_PROVIDERS picks the offered providers when self-hosted', async () => {
+  const { selfHostedProviders } = await import('../server/self-hosted.ts');
+  const list = ['opendesign-account', 'atlascloud', 'fal', 'local-minimax-h3', 'openai-compatible'].map(id => ({ id }));
+  const env = { OPENTV_SELF_HOSTED: '1', OPENTV_PROVIDERS: ' local-minimax-h3 , opendesign-account ' };
+  assert.deepEqual(selfHostedProviders(list, env).map(p => p.id), ['opendesign-account', 'local-minimax-h3']);
+});
