@@ -96,3 +96,18 @@ test('OPENTV_PROVIDERS picks the offered providers when self-hosted', async () =
   const env = { OPENTV_SELF_HOSTED: '1', OPENTV_PROVIDERS: ' local-minimax-h3 , opendesign-account ' };
   assert.deepEqual(selfHostedProviders(list, env).map(p => p.id), ['opendesign-account', 'local-minimax-h3']);
 });
+
+test('remote H3: status, note and model labels only when self-hosted with OPENTV_LOCAL_H3_URL', async () => {
+  const { remoteH3Status, remoteH3Model } = await import('../server/self-hosted.ts');
+  assert.equal(remoteH3Status({ OPENTV_LOCAL_H3_URL: 'http://x' }), undefined);
+  const env = { OPENTV_SELF_HOSTED: '1', OPENTV_LOCAL_H3_URL: 'http://172.24.0.1:8189', OPENTV_REMOTE_H3_GPU: 'Modal H100, Asia' };
+  const s = remoteH3Status(env)!;
+  assert.equal(s.ready, true);
+  assert.equal(s.mode, 'remote-comfyui');
+  assert.match(s.note, /not on this machine/);
+  assert.equal(s.gpu, 'Modal H100, Asia');
+  const m = remoteH3Model({ id: 'x', displayName: 'MiniMax H3 · Local Free (FL2VA)', description: 'Locally hosted MiniMax H3. $0 cloud cost.', priceLabel: 'Local · Free' }, env);
+  assert.equal(m.priceLabel, 'Self-hosted GPU');
+  assert.doesNotMatch(m.displayName!, /Free/);
+  assert.doesNotMatch(m.description!, /\$0/);
+});

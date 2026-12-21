@@ -103,3 +103,30 @@ export function selfHostedProviders<T extends { id: string }>(list: T[], env: En
 export function canvasLabel(n: number, env: Env = process.env): string {
   return selfHosted(env) ? `Canvas ${n}` : `画布 ${n}`;
 }
+
+/** MiniMax H3 on a remote ComfyUI GPU server (self-hosted with OPENTV_LOCAL_H3_URL): upstream's local checks (GPU,
+ * engine, weights on this machine) do not apply, and agents must not be told to install weights or fall back to cloud. */
+export const REMOTE_H3_NOTE = 'MiniMax H3 (local-minimax-h3) runs on a remote ComfyUI GPU server configured by the host, ' +
+  'not on this machine: this server needs no local GPU, engine or weights. Ignore local hardware checks, do not install ' +
+  'weights and do not switch to a cloud provider for H3. Renders are billed per GPU-second by the host (cold start about 60 s, ' +
+  'about 2 min per 5 s clip): use opentv_run_node with wait:false and poll opentv_get_job.';
+
+export function remoteH3Status(env: Env = process.env):
+  { mode: 'remote-comfyui'; ready: true; url: string; gpu?: string; note: string } | undefined {
+  const url = env.OPENTV_LOCAL_H3_URL?.trim();
+  if (!selfHosted(env) || !url) return undefined;
+  const gpu = env.OPENTV_REMOTE_H3_GPU?.trim();
+  return { mode: 'remote-comfyui', ready: true, url, ...(gpu ? { gpu } : {}), note: REMOTE_H3_NOTE };
+}
+
+export function remoteH3Model<T extends { displayName?: string; description?: string; priceLabel?: string }>(
+  model: T, env: Env = process.env,
+): T {
+  if (!remoteH3Status(env)) return model;
+  return {
+    ...model,
+    displayName: model.displayName?.replace(/Local Free/, 'Self-hosted GPU').replace(/Local/, 'Self-hosted'),
+    description: model.description?.replace(/Locally hosted/, 'Self-hosted').replace(/\$0 cloud cost\./, 'Billed per GPU-second on the host\'s GPU server.'),
+    priceLabel: 'Self-hosted GPU',
+  };
+}

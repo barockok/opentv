@@ -133,6 +133,7 @@ function openExternalBrowserDetached(url: string): boolean {
 
 
 import type { WorkflowJob } from '../../shared/types.ts';
+import { REMOTE_H3_NOTE, remoteH3Status } from '../self-hosted.ts';
 import type { RunNodeOptions } from '../workflows/executor.ts';
 // Fork (self-hosted): helpers for opentv_run_node wait:false and opentv_get_job outputs.
 async function waitForRegisteredJob(
@@ -168,7 +169,7 @@ export function mcpServerInfo() {
 }
 
 export const OPENTV_MCP_INSTRUCTIONS =
-  `${BRAND.displayName} Headless MCP server for local-first AI short dramas, motion comics, reference-drama adaptation, and infinite-canvas video workflows. Call opentv_doctor to inspect local readiness, read opentv://skills/director for canvas orchestration or opentv://skills/drama-adaptation when breaking down a reference video/URL for adaptation, use opentv_adapt_analyze / opentv_adapt_list_sources / opentv_adapt_get_source / opentv_adapt_draft_script / opentv_adapt_build_workflow for reusable 1-to-N short-drama adaptation shared with the /remake UI, import local files in one step with opentv_import_asset, track jobs with opentv_get_job/opentv_list_jobs, and verify outputs with opentv_inspect_media.`;
+  `${BRAND.displayName} Headless MCP server for local-first AI short dramas, motion comics, reference-drama adaptation, and infinite-canvas video workflows. Call opentv_doctor to inspect local readiness, read opentv://skills/director for canvas orchestration or opentv://skills/drama-adaptation when breaking down a reference video/URL for adaptation, use opentv_adapt_analyze / opentv_adapt_list_sources / opentv_adapt_get_source / opentv_adapt_draft_script / opentv_adapt_build_workflow for reusable 1-to-N short-drama adaptation shared with the /remake UI, import local files in one step with opentv_import_asset, track jobs with opentv_get_job/opentv_list_jobs, and verify outputs with opentv_inspect_media.` + (remoteH3Status() ? ' ' + REMOTE_H3_NOTE : '');
 
 export function mcpClientApp(name: unknown): string {
   if (typeof name !== 'string' || !name.trim()) return 'none';
@@ -1163,6 +1164,7 @@ export const OPENTV_MCP_TOOLS: McpToolDefinition[] = [
           activeProjectId,
           activeCanvasId,
         },
+        ...(remoteH3Status() ? { h3: remoteH3Status() } : {}),
         runtime: runtime
           ? {
               origin: runtime.origin,
@@ -3333,6 +3335,15 @@ export const OPENTV_MCP_TOOLS: McpToolDefinition[] = [
     },
     handler: async (args, deps) => {
       const action = args.action;
+      // Fork: H3 on a remote GPU server. The local hardware/weights checks do not apply; never start a local download.
+      const remote = remoteH3Status();
+      if (remote) {
+        return {
+          remoteH3: remote,
+          ...(action === 'start' ? { startResult: 'not used: H3 renders on the remote GPU server' } : {}),
+          sculta: await getScultaStatus(),
+        };
+      }
       const cancelled = action === 'cancel' ? cancelLocalH3() : undefined;
       let startedResult: Awaited<ReturnType<typeof startLocalH3>> | undefined;
       if (action === 'start') {

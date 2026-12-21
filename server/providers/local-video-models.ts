@@ -1,4 +1,5 @@
 import type { ModelDescriptor, ProviderConfig } from '../../shared/types.ts';
+import { remoteH3Model } from '../self-hosted.ts';
 import { MissingProviderCredentialsError } from './errors.ts';
 import type { LocalVideoEngine } from './local-video.ts';
 
@@ -151,5 +152,6 @@ export function buildLocalVideoModels(
       costTier: custom.costTier ?? 'budget-10x',
     });
   }
-  return curated.filter(m => m.modality === 'video' || (m.modality === 'image' && !isNcnn && engine !== 'h3c'));
+  return curated.filter(m => m.modality === 'video' || (m.modality === 'image' && !isNcnn && engine !== 'h3c'))
+    .map(m => remoteH3Model(m)); // fork: no 'Local Free' label for a remote GPU server
 }
