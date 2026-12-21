@@ -81,3 +81,15 @@ export function pruneEmptyImageInputs(workflow: Workflow): Workflow {
   }
   return out;
 }
+
+/** OPENTV_SELF_HOSTED=1: a server for one owner behind a proxy. No local agent CLIs are discovered or spawned on the
+ * server, and only the providers the host configured are offered (no paid SaaS account or key-less default). */
+export function selfHosted(env: Env): boolean {
+  return env.OPENTV_SELF_HOSTED?.trim() === '1';
+}
+
+const SELF_HOSTED_PROVIDERS = new Set(['local-minimax-h3', 'openai-compatible']);
+
+export function selfHostedProviders<T extends { id: string }>(list: T[], env: Env): T[] {
+  return selfHosted(env) ? list.filter(p => SELF_HOSTED_PROVIDERS.has(p.id)) : list;
+}

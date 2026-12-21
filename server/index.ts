@@ -15,7 +15,7 @@ import { fileValidator } from './file-cache.ts';
 import { desktopRuntimeConfig, type RuntimeConfigStore } from './signed-config/store.ts';
 import { defaultRuntimeConfig } from '../shared/runtime-config.ts';
 import { guardApiRequests, hasEmptyBody, localRequestPort, mediaType, peerSocket } from './request-guard.ts';
-import { assertServeSafety, listenHost, mcpTokenFromFile, proxiedOrigins } from './self-hosted.ts';
+import { assertServeSafety, listenHost, mcpTokenFromFile, proxiedOrigins, selfHosted } from './self-hosted.ts';
 import { monitorDesktopStalls, monitorHeap, watchDesktopParent } from './desktop-watchdog.ts';
 import { membershipRoutes } from './tv-membership.ts';
 import { rechargeRoutes } from './recharge.ts';
@@ -346,7 +346,8 @@ export async function createServer(
   const providers = options.configPath ? new ProviderService(options.configPath) : getProviderService();
 
   let initialPolicy: Promise<void> | undefined;
-  const autoDetect = () => !initialPolicy && config().killSwitches?.localAgentsAutoDetect !== false;
+  // Self-hosted (fork): the server never looks for or runs local agent CLIs.
+  const autoDetect = () => !selfHosted(process.env) && !initialPolicy && config().killSwitches?.localAgentsAutoDetect !== false;
   const h3Enabled = () => !initialPolicy && config().killSwitches?.localH3Install !== false;
   if (runtime) setLocalH3InstallPolicy(providers, h3Enabled);
   const unavailable = (c: Context) => c.json({ error: 'Temporarily disabled' }, 503, { 'Cache-Control': 'no-store' });

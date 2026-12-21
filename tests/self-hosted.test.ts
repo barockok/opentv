@@ -68,3 +68,18 @@ test('pruneEmptyImageInputs drops LoadImage nodes without a file and the inputs 
     '8': { class_type: 'LoadImage', inputs: { image: 'a.png' } },
   });
 });
+
+test('selfHosted reads OPENTV_SELF_HOSTED=1 only', async () => {
+  const { selfHosted } = await import('../server/self-hosted.ts');
+  assert.equal(selfHosted({}), false);
+  assert.equal(selfHosted({ OPENTV_SELF_HOSTED: '0' }), false);
+  assert.equal(selfHosted({ OPENTV_SELF_HOSTED: '1' }), true);
+});
+
+test('selfHostedProviders keeps only the host-configured providers', async () => {
+  const { selfHostedProviders } = await import('../server/self-hosted.ts');
+  const list = ['opendesign-account', 'atlascloud', 'fal', 'wavespeed', 'openrouter', 'openai', 'local-minimax-h3', 'openai-compatible']
+    .map(id => ({ id }));
+  assert.deepEqual(selfHostedProviders(list, {}).map(p => p.id), list.map(p => p.id));
+  assert.deepEqual(selfHostedProviders(list, { OPENTV_SELF_HOSTED: '1' }).map(p => p.id), ['local-minimax-h3', 'openai-compatible']);
+});

@@ -1,4 +1,5 @@
 import { configuredModelDefaults, effectiveModelDefaults, recordModelChoices } from './model-preferences.ts';
+import { selfHostedProviders } from '../self-hosted.ts';
 import { currentGeneration } from '../generation-tracking.ts';
 import type { CatalogQuery } from './catalog-query.ts';
 import { telemetryConsent } from '../../shared/telemetry-consent.ts';
@@ -743,7 +744,7 @@ function buildDefaultProviders(): ProviderConfig[] {
       updatedAt: now,
     });
   }
-  return list;
+  return selfHostedProviders(list, process.env);
 }
 
 async function saveOutputIfRequested(

@@ -1,4 +1,5 @@
 import { BRAND } from '../../shared/brand.ts';
+import { selfHosted } from '../self-hosted.ts';
 import { codexBearer, registerTurn, turnEnvironment, turnHeaders } from '../local-auth.ts';
 import { buildExternalAgentEnv } from './environment.ts';
 import { spawnManaged as spawn, stopAndCloseChild } from '../child-processes.ts';
@@ -3932,6 +3933,8 @@ ${choiceHint}
     hasCompletedTool: () => boolean = () => false,
   ): Promise<void> {
     const canonicalAgentId = resolveAgentIdAlias(session.agentId);
+    // Self-hosted (fork): agents reach the studio over MCP; the server itself never spawns an agent CLI.
+    if (selfHosted(process.env)) throw new Error('Local agent CLIs are off on this self-hosted server. Connect your agent over MCP.');
     const bin = await resolveDiscoveredAgentBinary(canonicalAgentId, this.autoDetect);
     const selectedAgent = async () => (await discoverLocalAgents(this.autoDetect() ? {} : { only: canonicalAgentId }))
       .find(agent => agent.id === canonicalAgentId);
