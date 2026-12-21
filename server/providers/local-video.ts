@@ -1,4 +1,5 @@
 import { probeH3cWeights, readH3Output, resolveH3cExecutable } from './h3-cli.ts';
+import { fillSegments, pruneEmptyImageInputs, snapH3Frames } from '../self-hosted.ts';
 import { localFailure, localFileFailure, localResponseError } from './local-diagnostics.ts';
 import { BRAND } from '../../shared/brand.ts';
 import { reserveH3 } from '../storage-maintenance.ts';
@@ -417,8 +418,11 @@ async function uploadComfyImage(
   return json.subfolder ? `${json.subfolder}/${json.name}` : json.name;
 }
 
-async function loadCustomWorkflowTemplate(vars: Record<string, string | number>): Promise<Record<string, unknown> | null> {
-  const spec = process.env.OPENTV_LOCAL_H3_WORKFLOW?.trim();
+async function loadCustomWorkflowTemplate(
+  vars: Record<string, string | number>,
+  specOverride?: string,
+): Promise<Record<string, unknown> | null> {
+  const spec = (specOverride ?? process.env.OPENTV_LOCAL_H3_WORKFLOW)?.trim();
   if (!spec) return null;
 
   let rawText = spec;
@@ -432,6 +436,8 @@ async function loadCustomWorkflowTemplate(vars: Record<string, string | number>)
     const replacement = typeof val === 'number' ? String(val) : JSON.stringify(val).slice(1, -1);
     substituted = substituted.split(token).join(replacement);
   }
+  const leftover = /\{\{(SEGMENT_\d+_PROMPT)\}\}/.exec(substituted);
+  if (leftover) throw new Error(`This long-take workflow needs a ${leftover[1].replace(/_PROMPT$/, '').replace('_', ' ')}: marker in the prompt`);
   return JSON.parse(substituted) as Record<string, unknown>;
 }
 
@@ -450,19 +456,22 @@ async function buildComfyVideoWorkflow(opts: {
   refImageNames: string[];
   signal?: AbortSignal;
 }): Promise<Record<string, unknown>> {
+  // Self-hosted (fork): "SEGMENT n:" prompts pick the long-take workflow when the host configured one.
+  const segments = process.env.OPENTV_LOCAL_H3_CHAIN_WORKFLOW?.trim() ? fillSegments(opts.prompt) : undefined;
   const custom = await loadCustomWorkflowTemplate({
+    ...segments,
     PROMPT: opts.prompt,
     MODEL: opts.model,
     WIDTH: opts.width,
     HEIGHT: opts.height,
-    FRAMES: opts.frames,
+    FRAMES: snapH3Frames(opts.frames),
     FPS: opts.fps,
     SEED: opts.seed,
     FIRST_FRAME: opts.firstFrameName || '',
     LAST_FRAME: opts.lastFrameName || '',
     REF_IMAGE_1: opts.refImageNames[0] || '',
-  });
-  if (custom) return custom;
+  }, segments ? process.env.OPENTV_LOCAL_H3_CHAIN_WORKFLOW : undefined);
+  if (custom) return pruneEmptyImageInputs(custom as Parameters<typeof pruneEmptyImageInputs>[0]);
 
   // Probe /object_info softly to adapt to FreeVideo custom nodes if registered
   let objectInfoKeys: string[] = [];

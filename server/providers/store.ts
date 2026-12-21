@@ -714,6 +714,24 @@ function buildDefaultProviders(): ProviderConfig[] {
     },
   ];
 
+  // Self-hosted (fork): a ComfyUI MiniMax H3 server given by the host (OPENTV_LOCAL_H3_URL), e.g. a GPU behind a proxy
+  // that adds its own credentials. No API key: the proxy authenticates. Workflows come from OPENTV_LOCAL_H3_WORKFLOW
+  // (one clip) and OPENTV_LOCAL_H3_CHAIN_WORKFLOW (a long take from SEGMENT n: prompts).
+  const localH3Url = process.env.OPENTV_LOCAL_H3_URL?.trim() || '';
+  if (localH3Url) {
+    list.push({
+      id: 'local-minimax-h3',
+      kind: 'local-video',
+      name: 'MiniMax H3 (Singularity v1.3)',
+      enabled: true,
+      baseUrl: localH3Url,
+      defaultVideoModel: 'local/minimax-h3-ref2va',
+      defaultImageModel: '',
+      notes: 'engine=comfyui',
+      updatedAt: now,
+    });
+  }
+
   if (compatUrl) {
     list.push({
       id: 'openai-compatible',
