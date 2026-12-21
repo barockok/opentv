@@ -131,6 +131,38 @@ function openExternalBrowserDetached(url: string): boolean {
   }
 }
 
+
+import type { WorkflowJob } from '../../shared/types.ts';
+import type { RunNodeOptions } from '../workflows/executor.ts';
+// Fork (self-hosted): helpers for opentv_run_node wait:false and opentv_get_job outputs.
+async function waitForRegisteredJob(
+  executor: { getJob(id: string): WorkflowJob | undefined },
+  jobId: string,
+  timeoutMs: number,
+): Promise<WorkflowJob | undefined> {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    const job = executor.getJob(jobId);
+    if (job) return job;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  return undefined;
+}
+
+async function nodeOutputs(
+  deps: { projectStore: { getCanvas(projectId: string, canvasId?: string): Promise<{ nodes: Array<{ id: string; data: unknown }> }> } },
+  projectId: string,
+  canvasId: string,
+  nodeId: string,
+) {
+  const canvas = await deps.projectStore.getCanvas(projectId, canvasId).catch(() => undefined);
+  const data = canvas?.nodes.find(n => n.id === nodeId)?.data as { outputAssets?: Array<Record<string, unknown>> } | undefined;
+  return (data?.outputAssets ?? []).map(a => ({
+    relativePath: a.relativePath, kind: a.kind, mimeType: a.mimeType,
+    width: a.width, height: a.height, durationSec: a.durationSec,
+  }));
+}
+
 export function mcpServerInfo() {
   return { name: 'opentv', version: healthVersion() };
 }
@@ -2216,13 +2248,11 @@ export const OPENTV_MCP_TOOLS: McpToolDefinition[] = [
         .describe('Standalone MCP media source. Studio uses the user’s turn settings.'),
       expectedRevision: EXPECTED_REVISION_SCHEMA,
       idempotencyKey: z.string().min(1).max(128).optional(),
+      wait: z.boolean().optional()
+        .describe('Default true: return when the node finished and its assets are saved. false: return the jobId as soon as the job is registered; the run keeps going if the client disconnects. Poll opentv_get_job (status, progress, outputs[].relativePath).'),
     },
     handler: async (args, deps) => {
-      const result = await deps.executor.runNode(
-        String(args.projectId),
-        args.canvasId,
-        String(args.nodeId),
-        {
+      const runOptions = (extra: { jobId?: string; signal?: AbortSignal }): RunNodeOptions => ({
           ...(deps.turn?.executionOptions(args.nodeId) ?? {
             guarded: true,
             expectedRevision: args.expectedRevision,
@@ -2233,17 +2263,45 @@ export const OPENTV_MCP_TOOLS: McpToolDefinition[] = [
           overrides: args.overrides,
           canAccessProject: workflowAccess(deps, String(args.projectId)),
           conversationKey: deps.conversationKey,
-          signal: deps.signal,
+          signal: extra.signal,
+          ...(extra.jobId ? { jobId: extra.jobId } : {}),
           externalMcp: !deps.turn,
           tracking: {
             ctx: deps.trackingContext,
-            caller: deps.turn ? 'agent' : 'external_mcp',
+            caller: deps.turn ? 'agent' as const : 'external_mcp' as const,
             chatId: deps.turn?.chatId,
             turnId: deps.turn?.turnId,
-            runScope: 'single_node',
+            runScope: 'single_node' as const,
           },
-        },
+      });
+      const run = (extra: { jobId?: string; signal?: AbortSignal }) => deps.executor.runNode(
+        String(args.projectId), args.canvasId, String(args.nodeId), runOptions(extra),
       );
+      // Fork: wait:false (external MCP clients only) starts the run detached from this request, so a client that times
+      // out or disconnects never cancels a paid render. Validation and the double-charge guard still run first: their
+      // errors come back here, before any job is registered.
+      if (args.wait === false && !deps.turn) {
+        const jobId = `job-${randomUUID()}`;
+        const running = run({ jobId });
+        running.catch((error: unknown) => console.error(`[opentv_run_node wait:false] ${jobId}:`, error)); // the job record keeps the outcome
+        const first = await Promise.race([
+          running.then(done => ({ done }), (error: unknown) => ({ error })),
+          waitForRegisteredJob(deps.executor, jobId, 30_000).then(job => ({ job })),
+        ]);
+        if ('error' in first) throw first.error;
+        if ('done' in first) {
+          rememberCurrent(deps, first.done.canvas.projectId, first.done.canvas.id);
+          return { jobId: first.done.job.id, status: first.done.job.status, job: first.done.job, node: first.done.node };
+        }
+        return {
+          jobId,
+          status: first.job?.status ?? 'queued',
+          projectId: String(args.projectId),
+          nodeId: String(args.nodeId),
+          poll: 'opentv_get_job',
+        };
+      }
+      const result = await run({ signal: deps.signal });
       rememberCurrent(deps, result.canvas.projectId, result.canvas.id);
       const studioUrl = await buildStudioPreviewUrl(deps, {
         projectId: result.canvas.projectId,
@@ -3000,10 +3058,15 @@ export const OPENTV_MCP_TOOLS: McpToolDefinition[] = [
       const jobId = String(args.jobId);
       const found = deps.executor.getJob(jobId);
       const job = found && projectAccess(deps)(found.projectId) ? found : null;
+      // Fork: a finished node job also lists the node's saved outputs, so a poller (run_node wait:false) gets the paths.
+      const outputs = job?.status === 'completed' && job.kind === 'node' && job.nodeId
+        ? await nodeOutputs(deps, job.projectId, job.canvasId, job.nodeId)
+        : undefined;
       return {
         found: Boolean(job),
         jobId,
         job,
+        ...(outputs ? { outputs } : {}),
       };
     },
   },
