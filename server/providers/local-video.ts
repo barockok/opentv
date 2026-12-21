@@ -1,5 +1,5 @@
 import { probeH3cWeights, readH3Output, resolveH3cExecutable } from './h3-cli.ts';
-import { fillSegments, pruneEmptyImageInputs, snapH3Frames } from '../self-hosted.ts';
+import { fillSegments, pruneEmptyImageInputs, remoteH3Status, snapH3Frames } from '../self-hosted.ts';
 import { localFailure, localFileFailure, localResponseError } from './local-diagnostics.ts';
 import { BRAND } from '../../shared/brand.ts';
 import { reserveH3 } from '../storage-maintenance.ts';
@@ -629,6 +629,30 @@ function extractComfyOutputs(
   return found;
 }
 
+/** Fork: poll GET /system_stats until the (possibly cold) ComfyUI server answers; up to 15 min, like its startup limit. */
+async function waitForComfyReady(opts: {
+  baseUrl: string; apiKey?: string; signal?: AbortSignal; onProgress?: (status: string) => void | Promise<void>;
+}, maxMs = 15 * 60_000): Promise<void> {
+  const started = Date.now();
+  let announced = false;
+  while (Date.now() - started < maxMs) {
+    if (opts.signal?.aborted) throw new Error('Local generation cancelled by user');
+    try {
+      const res = await fetch(`${opts.baseUrl}/system_stats`, {
+        headers: buildAuthHeaders(opts.apiKey, { Accept: 'application/json' }),
+        signal: withTimeout(opts.signal, 180_000),
+      });
+      if (res.ok) { await res.body?.cancel().catch(() => {}); return; }
+      await res.body?.cancel().catch(() => {});
+    } catch (error) {
+      if (opts.signal?.aborted) throw error;
+    }
+    if (!announced) { announced = true; await opts.onProgress?.('Waking the GPU server (cold start, about 1-2 min)...'); }
+    await new Promise(resolve => setTimeout(resolve, 3_000));
+  }
+  throw new Error('The GPU server did not come up within 15 minutes');
+}
+
 async function runComfyPromptAndDownload(opts: {
   baseUrl: string;
   apiKey?: string;
@@ -638,13 +662,16 @@ async function runComfyPromptAndDownload(opts: {
   onProgress?: (status: string) => void | Promise<void>;
 }): Promise<LocalGenerationResult> {
   const clientId = `opentv-${randomUUID()}`;
+  // Fork: a remote GPU server that scales to zero (Modal) needs a minute or more to boot. Wait until ComfyUI answers
+  // before submitting, so the submit never times out mid cold start (the server would still render, unseen, and bill).
+  if (remoteH3Status()) await waitForComfyReady(opts);
   await opts.onProgress?.('Submitting workflow to local server...');
 
   const promptRes = await fetch(`${opts.baseUrl}/prompt`, {
     method: 'POST',
     headers: buildAuthHeaders(opts.apiKey, { 'Content-Type': 'application/json' }),
     body: JSON.stringify({ prompt: opts.workflow, client_id: clientId }),
-    signal: withTimeout(opts.signal, 30_000),
+    signal: withTimeout(opts.signal, remoteH3Status() ? 180_000 : 30_000),
   });
   if (!promptRes.ok) {
     const errText = await promptRes.text().catch(() => '');
