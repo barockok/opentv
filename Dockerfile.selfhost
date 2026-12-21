@@ -1,0 +1,25 @@
+# Self-hosted OpenTV server (fork barockok/opentv, branch sumopod): the web studio and the HTTP MCP endpoint in one
+# container, meant to sit behind a reverse proxy that does the login (OPENTV_PUBLIC_ORIGIN) and to protect /mcp with a
+# bearer from a file (OPENTV_MCP_TOKEN_FILE). Build: docker build -f Dockerfile.selfhost -t opentv-local:<commit> .
+# Everything the server writes lives under /data (HOME and projects): mount it, and run the root filesystem read-only.
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY packages ./packages
+# No yt-dlp download at install (the remake-from-a-link feature stays off when self-hosted).
+ENV OPENTV_SKIP_YTDLP_DOWNLOAD=1 CI=1
+RUN npm ci --no-audit --no-fund
+COPY . .
+RUN npm run build
+
+FROM node:22.24.0-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=build --chown=0:0 /app /app
+WORKDIR /app
+ENV NODE_ENV=production HOME=/data OPENTV_PROJECTS_DIR=/data/projects OPENTV_SKIP_YTDLP_DOWNLOAD=1 \
+    OPENTV_LISTEN_HOST=0.0.0.0 OPENTV_PORT=41730 OPENTV_TELEMETRY=0 DO_NOT_TRACK=1 OPENTV_PRISM_ENV=off
+USER 65532:65532
+EXPOSE 41730
+CMD ["node", "--experimental-strip-types", "server/index.ts"]
