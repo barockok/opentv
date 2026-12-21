@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import {
+  assertServeSafety, fillSegments, listenHost, mcpTokenFromFile, proxiedOrigins, pruneEmptyImageInputs, snapH3Frames,
+} from '../server/self-hosted.ts';
+
+test('listenHost defaults to loopback and reads OPENTV_LISTEN_HOST', () => {
+  assert.equal(listenHost({}), '127.0.0.1');
+  assert.equal(listenHost({ OPENTV_LISTEN_HOST: ' 0.0.0.0 ' }), '0.0.0.0');
+});
+
+test('mcpTokenFromFile reads a token file and refuses empty or short ones', async (t) => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'opentv-token-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  assert.equal(mcpTokenFromFile({}), undefined);
+  const good = path.join(dir, 'good');
+  await writeFile(good, 'a'.repeat(48) + '\n');
+  assert.equal(mcpTokenFromFile({ OPENTV_MCP_TOKEN_FILE: good }), 'a'.repeat(48));
+  const short = path.join(dir, 'short');
+  await writeFile(short, 'abc');
+  assert.throws(() => mcpTokenFromFile({ OPENTV_MCP_TOKEN_FILE: short }), /at least 32/);
+  assert.throws(() => mcpTokenFromFile({ OPENTV_MCP_TOKEN_FILE: path.join(dir, 'missing') }), /OPENTV_MCP_TOKEN_FILE/);
+});
+
+test('assertServeSafety refuses a non-loopback listener without an MCP token', () => {
+  assert.doesNotThrow(() => assertServeSafety('127.0.0.1', undefined));
+  assert.doesNotThrow(() => assertServeSafety('localhost', undefined));
+  assert.doesNotThrow(() => assertServeSafety('0.0.0.0', 'x'.repeat(48)));
+  assert.throws(() => assertServeSafety('0.0.0.0', undefined), /OPENTV_MCP_TOKEN_FILE/);
+});
+
+test('proxiedOrigins takes the http(s) origin of OPENTV_PUBLIC_ORIGIN', () => {
+  assert.equal(proxiedOrigins({}), undefined);
+  assert.equal(proxiedOrigins({ OPENTV_PUBLIC_ORIGIN: 'not a url' }), undefined);
+  assert.deepEqual(proxiedOrigins({ OPENTV_PUBLIC_ORIGIN: 'https://opentv.example.dev/' }), ['https://opentv.example.dev']);
+});
+
+test('snapH3Frames rounds up to the 17k+5 grid, at least 22', () => {
+  assert.equal(snapH3Frames(120), 124);
+  assert.equal(snapH3Frames(124), 124);
+  assert.equal(snapH3Frames(125), 141);
+  assert.equal(snapH3Frames(1), 22);
+  assert.equal(snapH3Frames(360), 362);
+});
+
+test('fillSegments splits SEGMENT n: markers into SEGMENT_n_PROMPT values', () => {
+  assert.equal(fillSegments('one plain prompt'), undefined);
+  const prompt = 'Style: ink.\nSEGMENT 1: she wakes up\nSEGMENT 2: she climbs the stairs\nsecond line\nSEGMENT 3: she sees the sea';
+  assert.deepEqual(fillSegments(prompt), {
+    SEGMENT_1_PROMPT: 'Style: ink.\nshe wakes up',
+    SEGMENT_2_PROMPT: 'Style: ink.\nshe climbs the stairs\nsecond line',
+    SEGMENT_3_PROMPT: 'Style: ink.\nshe sees the sea',
+  });
+  assert.equal(fillSegments('SEGMENT 1: a\nSEGMENT 3: c'), undefined, 'gaps are refused');
+});
+
+test('pruneEmptyImageInputs drops LoadImage nodes without a file and the inputs that use them', () => {
+  const wf = {
+    '6': { class_type: 'LoadImage', inputs: { image: '' } },
+    '7': { class_type: 'MiniMaxH3ReferenceToVideo', inputs: { prompt: 'p', 'ref_images.ref_image_0': ['6', 0] } },
+    '8': { class_type: 'LoadImage', inputs: { image: 'a.png' } },
+  };
+  assert.deepEqual(pruneEmptyImageInputs(wf), {
+    '7': { class_type: 'MiniMaxH3ReferenceToVideo', inputs: { prompt: 'p' } },
+    '8': { class_type: 'LoadImage', inputs: { image: 'a.png' } },
+  });
+});

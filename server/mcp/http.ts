@@ -731,10 +731,14 @@ export async function handleMcpHttp(
     skillStore?: SkillStore;
     agentRuntime?: Pick<AgentRuntime, 'getMcpTurn'>;
     tracker?: OpenTvTracker;
+    /** Self-hosted (fork): the proxied public origin. The bearer (mcpSession) already gates /mcp. */
+    proxiedOrigins?: readonly string[];
   },
 ): Promise<Response> {
-  // This endpoint serves local agents even when Studio uses hosted REST routes.
-  if (!trustedSource(req, serverDeps.peer, false)) {
+  // This endpoint serves local agents even when Studio uses hosted REST routes. Behind a proxy (fork) it trusts
+  // requests without an Origin (agents such as Claude Code) or from the proxied origin; /mcp needs the bearer anyway.
+  const proxied = serverDeps.proxiedOrigins?.length ? new Set(serverDeps.proxiedOrigins) : undefined;
+  if (!trustedSource(req, serverDeps.peer, !!proxied, proxied)) {
     return Response.json({ error: 'Forbidden request source' }, { status: 403, headers: { 'Cache-Control': 'no-store' } });
   }
   const allowedOrigin = req.headers.get('origin') ?? undefined;

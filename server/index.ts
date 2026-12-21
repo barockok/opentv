@@ -15,6 +15,7 @@ import { fileValidator } from './file-cache.ts';
 import { desktopRuntimeConfig, type RuntimeConfigStore } from './signed-config/store.ts';
 import { defaultRuntimeConfig } from '../shared/runtime-config.ts';
 import { guardApiRequests, hasEmptyBody, localRequestPort, mediaType, peerSocket } from './request-guard.ts';
+import { assertServeSafety, listenHost, mcpTokenFromFile, proxiedOrigins } from './self-hosted.ts';
 import { monitorDesktopStalls, monitorHeap, watchDesktopParent } from './desktop-watchdog.ts';
 import { membershipRoutes } from './tv-membership.ts';
 import { rechargeRoutes } from './recharge.ts';
@@ -313,7 +314,7 @@ export async function createServer(
 ): Promise<OpenTvServerHandle> {
   loadLocalEnvOnce(REPO_ROOT);
 
-  const host = options.host ?? '127.0.0.1';
+  const host = options.host ?? listenHost(process.env);
   const configuredPort =
     options.port ?? Number(process.env.OPENTV_PORT || process.env.PORT || DEFAULT_OPENTV_PORT);
   const webDistDir = path.resolve(
@@ -324,7 +325,9 @@ export async function createServer(
   const env = process.env;
   const desktopApp = env.OPENTV_DESKTOP_APP === '1';
   const apiToken = desktopApp ? sessionToken() : undefined;
-  const mcpToken = desktopApp ? sessionToken() : undefined;
+  // Self-hosted (fork): server mode beyond loopback takes its MCP bearer from a file and refuses to start without one.
+  const mcpToken = desktopApp ? sessionToken() : mcpTokenFromFile(env);
+  const behindProxy = proxiedOrigins(env);
   const templateStore = new TemplateStore(options.templatesPath, options.prismCatalog);
   const runtime = options.canAccessProject ? undefined : options.runtimeConfig ?? desktopRuntimeConfig();
   const config = () => runtime?.current() ?? defaultRuntimeConfig;
@@ -427,7 +430,7 @@ export async function createServer(
   if (apiToken) app.use(standaloneApiPrefix + '/*', apiSession(apiToken));
   if (mcpToken) app.use('/mcp', mcpSession(mcpToken));
   // Also covers /api/opentv and the independently mounted billing and remake routes.
-  app.use(standaloneApiPrefix + '/*', guardApiRequests(!!options.canAccessProject, options.trustedOrigins));
+  app.use(standaloneApiPrefix + '/*', guardApiRequests(!!options.canAccessProject || !!behindProxy, options.trustedOrigins ?? behindProxy));
   const { markPending, proxyPending } = deferDesktopNetwork(app, options.initialProxy, () => http.signal);
   const api = new Hono();
 
@@ -3597,6 +3600,7 @@ export async function createServer(
       store, executor, providers, templateStore, adaptService,
       onProjectCreated: watchCreatedProject,
       skillStore, agentRuntime, tracker,
+      ...(behindProxy && { proxiedOrigins: behindProxy }),
     });
   });
 
@@ -3745,6 +3749,7 @@ export async function createServer(
     http.reset();
     const targetPort = portOverride ?? configuredPort;
     const targetHost = hostOverride ?? host;
+    assertServeSafety(targetHost, mcpToken);
     await new Promise<void>((resolve, reject) => {
       const onError = (err: Error) => {
         server.off('listening', onListening);
