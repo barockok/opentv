@@ -93,3 +93,8 @@ const SELF_HOSTED_PROVIDERS = new Set(['local-minimax-h3', 'openai-compatible'])
 export function selfHostedProviders<T extends { id: string }>(list: T[], env: Env): T[] {
   return selfHosted(env) ? list.filter(p => SELF_HOSTED_PROVIDERS.has(p.id)) : list;
 }
+
+/** Default canvas names: upstream names them in Chinese; a self-hosted server uses English. */
+export function canvasLabel(n: number, env: Env = process.env): string {
+  return selfHosted(env) ? `Canvas ${n}` : `画布 ${n}`;
+}

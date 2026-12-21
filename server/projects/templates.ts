@@ -1,4 +1,5 @@
 import { BRAND } from '../../shared/brand.ts';
+import { canvasLabel } from '../self-hosted.ts';
 import { loadGraphModels, type BlockedNode } from './account-models.ts';
 import type { ProviderService } from '../providers/store.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -766,7 +767,7 @@ export class TemplateStore {
       kind,
       aspectRatio: template.aspectRatio,
       tags: template.tags,
-      initialCanvasName: '画布 1',
+      initialCanvasName: canvasLabel(1),
       initialNodes: nodes,
       initialEdges: edges,
     });

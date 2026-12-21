@@ -1,4 +1,5 @@
 import { compression, compressedStream } from './archive-output.ts';
+import { canvasLabel } from '../self-hosted.ts';
 import { isWorkflowSource } from '../../shared/media-refs.ts';
 import { BRAND } from '../../shared/brand.ts';
 import type { ZipFile } from 'yauzl';
@@ -747,7 +748,7 @@ async function importProject(store: ProjectStore, zip: ZipFile, opts: ProjectImp
         schemaVersion: PROJECT_SCHEMA_VERSION,
         id: 'canvas-1',
         projectId: newProjectId,
-        name: '画布 1',
+        name: canvasLabel(1),
         nodes: [],
         edges: [],
         viewport: { x: 0, y: 0, zoom: 1 },
@@ -762,7 +763,7 @@ async function importProject(store: ProjectStore, zip: ZipFile, opts: ProjectImp
       importedMeta.canvases = [
         {
           id: 'canvas-1',
-          name: '画布 1',
+          name: canvasLabel(1),
           file: 'canvases/canvas-1.canvas.json',
           order: 0,
           nodeCount: 0,

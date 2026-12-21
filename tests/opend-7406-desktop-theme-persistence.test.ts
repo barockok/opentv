@@ -271,7 +271,7 @@ describe('OPEND-7406: cross-port UI preference persistence & legacy migration', 
       }).initial.languagePreference;
     }
     bootstrapDocument({});
-    assert.equal(initial(), 'zh-CN');
+    assert.equal(initial(), 'en-US'); // fork: English is the web default
     t.after(bindHost(createStandaloneHost({ __OPENTV_DESKTOP__: { platform: 'linux' } })));
     assert.equal(initial({ locale: 'zh-CN' }), 'zh-CN');
     bootstrapDocument({ locale: 'ja-JP' }, { locale: 'explicit' });
@@ -285,7 +285,7 @@ describe('OPEND-7406: cross-port UI preference persistence & legacy migration', 
     ['clean English launch saves English', 'en-US', {}, 'en-US'],
     ['clean Chinese launch saves Chinese', 'zh-CN', {}, 'zh-CN'],
     ['resumed launch keeps pinned English despite incidental local data', 'en-US', { 'opentv.theme': 'light' }, 'en-US'],
-    ['unrelated old local data preserves Chinese', 'en-US', { 'opentv.homeDrafts': '[]' }, 'zh-CN'],
+    ['unrelated old local data falls back to English (fork default)', 'en-US', { 'opentv.homeDrafts': '[]' }, 'en-US'],
     ['pre-7406 explicit English beats the upgrade fallback', 'zh-CN', { 'opentv.locale': 'en-US' }, 'en-US'],
     ['a legacy prefix preserves a manual Japanese choice', 'zh-CN', { 'opendesign-tv_locale': 'ja' }, 'ja-JP'],
     ['a current local preference wins over the fallback', 'zh-CN', { [storagePrefix + 'locale']: 'ko-KR' }, 'ko-KR'],

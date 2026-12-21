@@ -83,3 +83,9 @@ test('selfHostedProviders keeps only the host-configured providers', async () =>
   assert.deepEqual(selfHostedProviders(list, {}).map(p => p.id), list.map(p => p.id));
   assert.deepEqual(selfHostedProviders(list, { OPENTV_SELF_HOSTED: '1' }).map(p => p.id), ['local-minimax-h3', 'openai-compatible']);
 });
+
+test('canvasLabel is English when self-hosted, upstream Chinese otherwise', async () => {
+  const { canvasLabel } = await import('../server/self-hosted.ts');
+  assert.equal(canvasLabel(1, {}), '画布 1');
+  assert.equal(canvasLabel(2, { OPENTV_SELF_HOSTED: '1' }), 'Canvas 2');
+});

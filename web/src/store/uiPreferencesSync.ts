@@ -130,7 +130,7 @@ export function createUiPreferencesSync(options: {
   const desktop = host.surface === 'desktop';
   // Inspect the origin before preference migration writes any new keys.
   const fallback = desktop && (host.resumeLocale || !preferences.hasStoredData?.())
-    ? host.startupLocale ?? systemLocale() : 'zh-CN';
+    ? host.startupLocale ?? systemLocale() : 'en-US'; // fork: English by default on the web
   const bootstrappedUi = readBootstrappedUiPreferencesFromDocument();
   const initialSynced = readSyncedMap(preferences);
   const initialSyncedUpdates: Record<string, string> = {};

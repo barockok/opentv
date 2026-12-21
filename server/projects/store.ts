@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { canvasLabel } from '../self-hosted.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { FileCache } from '../file-cache.ts';
 import { pipeline } from 'node:stream/promises';
@@ -700,7 +701,7 @@ export class ProjectStore {
 
     const now = new Date().toISOString();
     const canvasId = 'canvas-1';
-    const canvasName = input.initialCanvasName?.trim() || '画布 1';
+    const canvasName = input.initialCanvasName?.trim() || canvasLabel(1);
     const canvasFile = `canvases/${canvasId}.canvas.json`;
 
     const canvas: CanvasDocument = attachCanvasRevision({
@@ -871,7 +872,7 @@ export class ProjectStore {
           schemaVersion: PROJECT_SCHEMA_VERSION,
           id: canvasId,
           projectId: project.id,
-          name: '画布 1',
+          name: canvasLabel(1),
           nodes: [],
           edges: [],
           viewport: { x: 0, y: 0, zoom: 1 },
@@ -927,7 +928,7 @@ export class ProjectStore {
         schemaVersion: PROJECT_SCHEMA_VERSION,
         id: canvasId,
         projectId: id,
-        name: '画布 1',
+        name: canvasLabel(1),
         nodes: [],
         edges: [],
         viewport: { x: 0, y: 0, zoom: 1 },
@@ -947,7 +948,7 @@ export class ProjectStore {
         canvases: [
           {
             id: canvasId,
-            name: '画布 1',
+            name: canvasLabel(1),
             file: canvasFile,
             order: 0,
             nodeCount: 0,
@@ -1040,10 +1041,10 @@ export class ProjectStore {
         : `canvas-${nextOrder + 1}-${randomUUID().slice(0, 4)}`;
       const existingNames = new Set(project.canvases.map((c) => c.name));
       let nextNum = nextOrder + 1;
-      while (existingNames.has(`画布 ${nextNum}`)) {
+      while (existingNames.has(canvasLabel(nextNum))) {
         nextNum += 1;
       }
-      const name = input.name?.trim() || `画布 ${nextNum}`;
+      const name = input.name?.trim() || canvasLabel(nextNum);
       const file = `canvases/${id}.canvas.json`;
       const now = new Date().toISOString();
 
