@@ -1,5 +1,5 @@
 import { probeH3cWeights, readH3Output, resolveH3cExecutable } from './h3-cli.ts';
-import { fillSegments, pruneEmptyImageInputs, remoteH3Status, snapH3Frames } from '../self-hosted.ts';
+import { fillSegments, pruneEmptyImageInputs, remoteH3Status, snapCanvas, snapH3Frames } from '../self-hosted.ts';
 import { localFailure, localFileFailure, localResponseError } from './local-diagnostics.ts';
 import { BRAND } from '../../shared/brand.ts';
 import { reserveH3 } from '../storage-maintenance.ts';
@@ -1206,6 +1206,20 @@ export async function generateLocalImage(
   let refName: string | undefined;
   if (opts.referenceImages?.[0]) {
     refName = await uploadComfyImage(baseUrl, opts.apiKey, opts.referenceImages[0], 'ref_image.png', opts.signal);
+  }
+
+  // Fork: a host-provided image workflow (OPENTV_LOCAL_H3_IMAGE_WORKFLOW), filled like the video one.
+  const imageSpec = process.env.OPENTV_LOCAL_H3_IMAGE_WORKFLOW?.trim();
+  if (imageSpec) {
+    const custom = await loadCustomWorkflowTemplate({
+      PROMPT: opts.prompt, WIDTH: snapCanvas(width), HEIGHT: snapCanvas(height), SEED: seed, REF_IMAGE_1: refName ?? '',
+    }, imageSpec);
+    if (custom) {
+      return runComfyPromptAndDownload({
+        baseUrl, apiKey: opts.apiKey, preferImages: true, signal: opts.signal, onProgress: opts.onProgress,
+        workflow: pruneEmptyImageInputs(custom as Parameters<typeof pruneEmptyImageInputs>[0]),
+      });
+    }
   }
 
   const workflow: Record<string, unknown> = {

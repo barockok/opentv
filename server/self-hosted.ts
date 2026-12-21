@@ -130,3 +130,8 @@ export function remoteH3Model<T extends { displayName?: string; description?: st
     priceLabel: 'Self-hosted GPU',
   };
 }
+
+/** MiniMax-H3-Image canvases step by 32 pixels; keep at least 256. */
+export function snapCanvas(px: number): number {
+  return Math.max(256, Math.round(px / 32) * 32);
+}

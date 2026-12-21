@@ -111,3 +111,10 @@ test('remote H3: status, note and model labels only when self-hosted with OPENTV
   assert.doesNotMatch(m.displayName!, /Free/);
   assert.doesNotMatch(m.description!, /\$0/);
 });
+
+test('snapCanvas rounds image sizes to the H3-Image 32-pixel grid, at least 256', async () => {
+  const { snapCanvas } = await import('../server/self-hosted.ts');
+  assert.equal(snapCanvas(1080), 1088);
+  assert.equal(snapCanvas(1024), 1024);
+  assert.equal(snapCanvas(1), 256);
+});
