@@ -1,4 +1,5 @@
 import { createReadStream } from 'node:fs';
+import { proxiedOrigins } from '../self-hosted.ts';
 import { stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { Hono, type Context } from 'hono';
@@ -262,6 +263,8 @@ export function registerRemakeRoutes(app: Hono, opts: RegisterRemakeRoutesOption
   // Reject untrusted writes before buffering even a chunked upload.
   api.use('*', async (c, next) => {
     if (opts.hosted || !['POST', 'PATCH', 'PUT', 'DELETE'].includes(c.req.method)) return next();
+    // Fork: behind a proxy (OPENTV_PUBLIC_ORIGIN) the API-wide request guard already checks the editor's origin.
+    if (proxiedOrigins(process.env)) return next();
     if (!loopbackPort(c.req.header('host') ?? '')) {
       return c.json({ error: 'Expected a loopback host.', code: 'FORBIDDEN_HOST' }, 403);
     }
